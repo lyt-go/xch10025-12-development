@@ -19,6 +19,9 @@ class Store:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS modules (name TEXT PRIMARY KEY, records TEXT NOT NULL)"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS domain_state (name TEXT PRIMARY KEY, data TEXT NOT NULL)"
+            )
             db.executemany(
                 "INSERT OR IGNORE INTO modules VALUES (?,?)",
                 [
@@ -51,6 +54,41 @@ class Store:
             "SELECT records FROM modules WHERE name=?", (module,)
         ).fetchone()
         return json.loads(row[0]) if row else []
+
+    def load_domain(self, name: str) -> dict | None:
+        """读取富领域聚合文档（样本检测转交等专用领域）。"""
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT data FROM domain_state WHERE name=?", (name,)
+            ).fetchone()
+            return json.loads(row[0]) if row else None
+
+    def save_domain(self, name: str, data: dict) -> None:
+        with closing(self.connect()) as db, db:
+            db.execute(
+                "INSERT INTO domain_state(name, data) VALUES (?, ?) "
+                "ON CONFLICT(name) DO UPDATE SET data=excluded.data",
+                (name, json.dumps(data, ensure_ascii=False)),
+            )
+
+    @contextmanager
+    def edit_domain(self, name: str):
+        """读改写一个领域聚合文档；退出时整体持久化，校验失败时调用方不做修改即可。"""
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT data FROM domain_state WHERE name=?", (name,)
+            ).fetchone()
+            data = json.loads(row[0]) if row else {}
+            try:
+                yield data
+                db.execute(
+                    "INSERT INTO domain_state(name, data) VALUES (?, ?) "
+                    "ON CONFLICT(name) DO UPDATE SET data=excluded.data",
+                    (name, json.dumps(data, ensure_ascii=False)),
+                )
+            finally:
+                pass
 
     def module_names(self):
         return sorted(SEED_ROWS)

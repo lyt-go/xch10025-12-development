@@ -53,17 +53,32 @@ class RescueRecordService(BaseModuleService):
         if action == "确认放归":
             if str(entry.get("康复状态", "")) != "完全康复":
                 return None, "确认放归前康复状态必须为「完全康复」"
-            animal_name = animal.split("#")[0].strip() if "#" in animal else animal
-            genetic_rows = store.rows("genetic_sample")
-            has_sample = any(r for r in genetic_rows
-                             if animal_name in str(r.get("来源个体", ""))
-                             and r.get("status") in ("已入库", "已送检"))
-            if not has_sample:
-                return None, "未找到该个体的遗传样本入库记录，放归前请确认遗传采样已完成并存档"
+            # 样本检测转交闸门：该个体若有转交场景样本（如放归前本次核验 S23），
+            # 必须有检测组真实接收并留下本次合格核验；S24 式未验收样本或无权组
+            # 确认都不能代替结果解除拦截。
+            from app.services.sample_transfer import transfer_service
+
+            gate = transfer_service.release_gate_for_rescue(entry)
+            if gate.get("has_transfer"):
+                if not gate.get("can_release"):
+                    reasons = "；".join(gate.get("reasons", [])) or "检测归属或核验结果不完整"
+                    return None, f"放归拦截：{reasons}。请在「样本检测转交/样本台」完成真实接收与合格核验后再确认放归"
+                entry["放归回执"] = transfer_service.build_release_receipt(entry, gate)
+            else:
+                animal_name = animal.split("#")[0].strip() if "#" in animal else animal
+                genetic_rows = store.rows("genetic_sample")
+                has_sample = any(r for r in genetic_rows
+                                 if animal_name in str(r.get("来源个体", ""))
+                                 and r.get("status") in ("已入库", "已送检"))
+                if not has_sample:
+                    return None, "未找到该个体的遗传样本入库记录，放归前请确认遗传采样已完成并存档"
 
         entry["status"] = target
         if action == "记录康复":
             entry["pending"] = False
+        if action == "确认放归" and entry.get("放归回执"):
+            entry["pending"] = False
+            return entry, f"{self.ENTITY}已{action}，放归回执已生成（检测归属：{entry['放归回执'].get('实际检测归属组')}）"
         entry["abnormal"] = False
         return entry, f"{self.ENTITY}已{action}"
 

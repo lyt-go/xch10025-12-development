@@ -52,6 +52,7 @@ const navItems = [
   { label: "迁徙路线", path: "/migration_track" },
   { label: "救护记录", path: "/rescue_record" },
   { label: "遗传样本", path: "/genetic_sample" },
+  { label: "样本检测转交", path: "/sample-transfer" },
   { label: "巡护记录", path: "/patrol_record" },
   { label: "影像档案", path: "/photo_archive" },
   { label: "研究成果", path: "/research_output" },

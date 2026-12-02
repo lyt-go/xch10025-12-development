@@ -10,6 +10,14 @@
           <option value="">全部角色</option>
           <option v-for="r in availableRoles" :key="r" :value="r">{{ r }}</option>
         </select>
+        <RouterLink
+          v-if="meta.key === 'genetic_sample'"
+          class="btn primary transfer-entry-link"
+          to="/sample-transfer"
+          data-testid="goto-sample-transfer-entry"
+        >
+          样本检测转交入口
+        </RouterLink>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate" :disabled="!canCreate">
           登记{{ meta.entity }}
         </button>
@@ -18,6 +26,9 @@
         </button>
       </div>
     </header>
+
+    <!-- 救护工作台：放归前检测归属与合格核验闸门（样本检测转交领域） -->
+    <RescueReleasePanel v-if="meta.key === 'rescue_record'" />
 
     <!-- 数据链路导航 -->
     <div v-if="crossRefs.length" class="link-nav">
@@ -152,7 +163,10 @@
 </template>
 
 <script setup lang="ts">
+import { onMounted, onUnmounted } from 'vue'
+
 import { availableRoles, useWorkbench } from '@/composables/useWorkbench'
+import RescueReleasePanel from './RescueReleasePanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 const {
@@ -160,11 +174,27 @@ const {
   createValues, createWarnings, expandedRow, currentRole, canCreate, crossRefs,
   stats, statusSummary, getRowRefs, toggleRowRefs, getAvailableActions,
   isWarnAction, isActionDisabled, onFieldChange, resetFilters, exportRows,
-  openCreate, submitCreate, runAction,
+  openCreate, submitCreate, runAction, reload,
 } = useWorkbench(() => props.moduleKey)
+
+function onRescueDataChanged() {
+  void reload()
+}
+
+onMounted(() => {
+  window.addEventListener('rescue-data-changed', onRescueDataChanged)
+})
+onUnmounted(() => {
+  window.removeEventListener('rescue-data-changed', onRescueDataChanged)
+})
 </script>
 
 <style scoped>
+.transfer-entry-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
 .link-nav {
   display: flex;
   align-items: center;
